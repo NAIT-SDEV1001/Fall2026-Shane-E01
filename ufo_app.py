@@ -1,5 +1,5 @@
 import csv
-from fastapi import FastAPI
+from fastapi import FastAPI, Body, HTTPException
 from fastapi.responses import HTMLResponse
 
 #create the object that handles incoming requests.
@@ -11,7 +11,7 @@ def home()->str:#When the home page is requested execute this function
     return"<h1>Welcome to the UFO Sightings API!!!</h1>"
 
 #function to read a csv file and return a list of dictionaries
-def load_ufo_data(file_path: str)-> list[dict]:
+def load_data(file_path: str)-> list[dict]:
     sightings = []#empty to list to hold sightings from the file
 
     with open(file_path,mode = 'r', encoding='utf-8') as file:
@@ -31,16 +31,40 @@ def load_ufo_data(file_path: str)-> list[dict]:
 #     return load_ufo_data("data/sightings.csv")
 # The data returned to the browser is being served back by FastAPI as JSON
 
-#change get_sightings to return all sightings OR only sightings from a single country defined in a query parameter
-def get_sightings(country:str ="")->list[dict]:
-    sightings = load_ufo_data("data/sightings.csv")
+#adjust get_sightings() to allow search for:
+#ALL SIGHTINGS
+#SIGHTINGS BY COUNTRY
+#SIGHTINGS BY COUNTRY AND STATE
+# http://127.0.0.1:8000/ufo_sightings?country=ca&state=ab
+def get_sightings(country:str ="",state: str = "", page: int = 1,per_page:int = 10)->list[dict]:
+    sightings = load_data("data/sightings.csv")
+    country = country.strip().lower()
+    state = state.strip().lower()
 
     if country:
-        sightings = [sighting  for sighting in sightings if sighting["country"].strip().lower() == country.strip().lower()]
-              
-    return sightings
+       sightings = [sighting for sighting in sightings if sighting['country'] == country 
+        and (not state or sighting['state'] == state)]   
+    start = (page -1) * per_page#starting index
+    end = start + per_page#ending index       
+    return sightings [start:end]
 
-#exercise: get get_sightings down to 5 lines of code instead of 9 (use list comprehension)
+#Create another endpoint called /research
+#list all the research stations
+@app.get("/research")
+def research_stations()->list:
+    stations = load_data("data/research_stations.csv")
+    return stations
+
+@app.post("/add_research_station", status_code= 201)#add record succeeded
+#Body() means the value for the parameter is coming from JSON
+def add_research_station(name: str = Body(default = ""),location: str = Body(default=""))-> dict:
+    if not name or not location:
+        raise HTTPException(status_code=401,detail = "name and location are required")
+    with open('data/research_stations.csv', mode ='a',newline = '',encoding = 'utf-8')as file:
+        field_names=['name','location']
+        writer = csv.DictWriter(file,field_names)
+        writer.writerow({'name':name,'location':location})
+    return {'message':'Research stations added succesfully'}
 
 
 
